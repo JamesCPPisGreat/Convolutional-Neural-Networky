@@ -382,13 +382,14 @@ class CNN {
     for (int layer = 0; layer < number_of_kernels_or_whatever_per_layer.size(); layer++) {
       biases[layer].resize(number_of_kernels_or_whatever_per_layer[layer]);
       for (int num_filter = 0; num_filter < number_of_kernels_or_whatever_per_layer[layer]; num_filter++) {
-        biases[layer][num_filter] = randdouble(rng);
+        biases[layer][num_filter] = 0.0;
       }
     }
     
     //random initialization of weights
     for (int ft = 0; ft <  number_of_kernels_or_whatever_per_layer.size(); ft++) {
       filters[ft].resize(number_of_kernels_or_whatever_per_layer[ft]);
+      int fan_in = (ft == 0) ? 3 * kernel_size_x * kernel_size_y : number_of_kernels_or_whatever_per_layer[ft - 1] * kernel_size_x * kernel_size_y;
       for (int number_of_filters = 0; number_of_filters < number_of_kernels_or_whatever_per_layer[ft]; number_of_filters++) {
         filters[ft][number_of_filters].resize((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]);
         for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
@@ -396,7 +397,7 @@ class CNN {
           for (int row = 0; row < kernel_size_x; row++){
             filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row].resize(kernel_size_y);
             for (int col = 0; col < kernel_size_y; col++) {
-              filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col] = randdouble(rng);
+              filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col] = randdouble(rng) * sqrt(6.0 / fan_in);
             }
           }
         }
@@ -410,9 +411,9 @@ class CNN {
 
     for (int class_index = 0; class_index < final_class_number; class_index++) {
       class_weighty_things[class_index].resize(darn_input_maps.back().size());
-      class_biasy_things[class_index] = randdouble(rng);
+      class_biasy_things[class_index] = 0.0;
       for (int feature_index = 0; feature_index < darn_input_maps.back().size(); feature_index++) {
-        class_weighty_things[class_index][feature_index] = randdouble(rng);
+        class_weighty_things[class_index][feature_index] = randdouble(rng) * sqrt(6.0 / (final_class_number + number_of_kernels_or_whatever_per_layer.back()));
       }
     }
 
@@ -440,45 +441,56 @@ int main() {
 
   //input image file path
   std::string filename;
-  std::cout << "Enter the path to the image file (must be a jpg): ";
+  std::cout << "Enter the path to the image file; if it is a folder, type 'folder.' (must be jpg): ";
   std::getline(std::cin, filename);
-  cnn.photo_vectors = cnn.create_vector_to_input_from_this_darn_picturey_thing(filename);
-  if (cnn.photo_vectors.empty()) {
-    std::cerr << "Error: Could not process the image." << std::endl;
-    return 1;
-  }
-
-  for (int layer = 0; layer < cnn.filters.size(); layer++) {
-    cnn.multiplyKernels(layer, cnn.filters[layer], (layer == 0) ? cnn.photo_vectors : cnn.darn_input_maps[layer], cnn.biases);
-    if (layer == pool_after_conv_slot - 1 || layer == second_pool_after_conv_slot - 1) {
-      cnn.darn_input_maps[layer + 1] = cnn.max_pool_this_darn_thing(((layer == 1) ? 0 :  1), cnn.temporary_map_for_pooling);
-    }
-  }
-  
-  std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
-  std::cout << "Predictions: ";
-  for (const auto &probability : predictions) {
-    std::cout << probability << " ";
-  }
-  std::cout << std::endl;
-
-  if (train == "train") {
-    std::string correct_class_str;
-    std::cout << "Enter the correct class index (0 to " << final_class_number - 1 << "): ";
-    std::getline(std::cin, correct_class_str);
-    int correct_class_index = std::stoi(correct_class_str);
-
-    double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
-    std::cout << "Training completed. Loss: " << loss << std::endl;
-
-    std::string weights_file;
-    std::cout << "Enter the path to save the weights and biases file: ";
-    std::getline(std::cin, weights_file);
-    if (!cnn.save_weights_and_biases_to_file(weights_file)) {
-      std::cerr << "Error: Could not save weights and biases to the file; check file path and format etc." << std::endl;
+  if (filename != "folder") {
+    cnn.photo_vectors = cnn.create_vector_to_input_from_this_darn_picturey_thing(filename);
+    if (cnn.photo_vectors.empty()) {
+      std::cerr << "Error: Could not process the image." << std::endl;
       return 1;
     }
+  
+
+    for (int layer = 0; layer < cnn.filters.size(); layer++) {
+      cnn.multiplyKernels(layer, cnn.filters[layer], (layer == 0) ? cnn.photo_vectors : cnn.darn_input_maps[layer], cnn.biases);
+      if (layer == pool_after_conv_slot - 1 || layer == second_pool_after_conv_slot - 1) {
+        cnn.darn_input_maps[layer + 1] = cnn.max_pool_this_darn_thing(((layer == 1) ? 0 :  1), cnn.temporary_map_for_pooling);
+      }
+    }
+  
+    std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
+    std::cout << "Predictions: ";
+    for (const auto &probability : predictions) {
+      std::cout << probability << " ";
+    }
+    std::cout << std::endl;
     
+
+    if (train == "train") {
+      std::string correct_class_str;
+      std::cout << "Enter the correct class index (0 to " << final_class_number - 1 << "): ";
+      std::getline(std::cin, correct_class_str);
+      int correct_class_index = std::stoi(correct_class_str);
+
+      double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
+      std::cout << "Training completed. Loss: " << loss << std::endl;
+
+      std::string weights_file;
+      std::cout << "Enter the path to save the weights and biases file: ";
+      std::getline(std::cin, weights_file);
+      if (!cnn.save_weights_and_biases_to_file(weights_file)) {
+        std::cerr << "Error: Could not save weights and biases to the file; check file path and format etc." << std::endl;
+        return 1;
+      }
+    }
+    
+  }
+
+  if (filename == "folder") {
+    std::string folder_path;
+    std::cout << "Enter the path to the folder containing images: ";
+    std::getline(std::cin, folder_path);
+    //TODO: Implement folder processing logic here
   }
   
   return 0;
