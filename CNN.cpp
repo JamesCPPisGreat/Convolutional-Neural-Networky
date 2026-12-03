@@ -8,6 +8,8 @@
 #include <opencv2/imgproc.hpp>
 #include <fstream>
 #include <iomanip>
+#include <sstream>
+#include <filesystem>
 
 /**This code is not meant to function as a real Convolutional Neural Network would, but show how they are structured
 and how they calculate and predict.
@@ -20,6 +22,8 @@ using AI tools to write code, as I believe it is important to understand the und
 Enjoy! (The goofy names are a result of my frustration with the complexity of CNNs in raw C++ and my desire to make the 
 code more relatable and less intimidating.)
 */
+
+//The current version trains for pneumonia detection using chest X-rays, but can be modified very easily by changing a few variables.
 
 //Random number generator for initializing weights and biases
 std::random_device seed;
@@ -47,7 +51,7 @@ int kernel_size_x = 3;
 int image_y_dim = 128;
 int image_x_dim = 128;
 
-int final_class_number = 20;
+int final_class_number = 2; //number of classes for classification (e.g., pneumonia vs. normal)
 
 //class definition for the Convolutional Neural Network (CNN)
 class CNN {
@@ -491,6 +495,18 @@ int main() {
     std::cout << "Enter the path to the folder containing images: ";
     std::getline(std::cin, folder_path);
     //TODO: Implement folder processing logic here
+
+    std::cout << "The number of final classes is: " << final_class_number << ". Please make sure the data matches this number, and is only JPG." << std::endl;
+
+    for (const auto &entry : std::filesystem::directory_iterator(folder_path)) {
+      if (entry.is_regular_file()) {
+        const auto &file_path = entry.path();
+        if (file_path.extension() == ".jpg") {
+          std::vector<double> losses;
+          std::vector<double> features;
+        }
+      }
+    }
   }
   
   return 0;
