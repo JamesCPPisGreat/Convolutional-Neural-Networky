@@ -498,15 +498,40 @@ int main() {
 
     std::cout << "The number of final classes is: " << final_class_number << ". Please make sure the data matches this number, and is only JPG." << std::endl;
 
+    std::vector<double> losses;
     for (const auto &entry : std::filesystem::directory_iterator(folder_path)) {
       if (entry.is_regular_file()) {
         const auto &file_path = entry.path();
         if (file_path.extension() == ".jpg") {
-          std::vector<double> losses;
           std::vector<double> features;
+          std::string file_name = file_path.string();
+          cnn.photo_vectors = cnn.create_vector_to_input_from_this_darn_picturey_thing(file_name);
+          if (cnn.photo_vectors.empty()) {
+            std::cerr << "Error: Could not process the image: " << file_name << std::endl;
+            continue;
+          }
+          for (int layer = 0; layer < cnn.filters.size(); layer++) {
+            cnn.multiplyKernels(layer, cnn.filters[layer], (layer == 0) ? cnn.photo_vectors : cnn.darn_input_maps[layer], cnn.biases);
+            if (layer == pool_after_conv_slot - 1 || layer == second_pool_after_conv_slot - 1) {
+              cnn.darn_input_maps[layer + 1] = cnn.max_pool_this_darn_thing(((layer == 1) ? 0 :  1), cnn.temporary_map_for_pooling);
+            }
+          }
+
+          std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
+
+          int correct_class_index = std::stoi(file_name); // Assuming the file name contains the correct class index
+          
+          double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
+          losses.push_back(loss);
+          cnn.load_weights_and_biases_from_file("weights_and_biases.txt"); // Load weights and biases after each training step
         }
       }
     }
+    std::cout << "Loss: ";
+    for (int i = 0; i < losses.size(); ++i) {
+      std::cout << losses[i] << " ";
+    }
+    std::cout << std::endl;
   }
   
   return 0;
