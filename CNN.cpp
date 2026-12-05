@@ -43,9 +43,16 @@ const int second_pool_after_conv_slot = 4;
 //learning rate for the training process
 double learning_rate = 0.01;
 
+//image color setting (3 for RGB, 1 for grayscale)
+int image_color_channels = 1;
+
 //size of the actual scanning matrix (kernel) for the convolution operation
 int kernel_size_y = 3;
 int kernel_size_x = 3;
+
+//names of classes for classification (e.g., pneumonia vs. normal)
+std::string class_1 = "pneumonia";
+std::string class_2 = "normal";
 
 //input image dimensions (height and width)
 int image_y_dim = 128;
@@ -93,22 +100,29 @@ class CNN {
   }
 
   Image create_vector_to_input_from_this_darn_picturey_thing (std::string filename) {
-    cv::Mat decoded = cv::imread(filename, cv::IMREAD_COLOR);
+    cv::Mat decoded = cv::imread(filename, (image_color_channels == 1) ? cv::IMREAD_GRAYSCALE : cv::IMREAD_COLOR);
     if (decoded.empty()) {
       std::cerr << "Error: Could not open or find the image." << std::endl;
       return {};
     }
     cv::resize(decoded, decoded, cv::Size(image_x_dim, image_y_dim));
     //normalizes values to the range [0, 1] for better convergence during training
-    decoded.convertTo(decoded, CV_32FC3, 1.0 / 255.0);
-    photo_vectors.assign(3, Matrix(image_y_dim, std::vector<double>(image_x_dim, 0.0)));
+    decoded.convertTo(decoded, (image_color_channels == 1) ? CV_32FC1 : CV_32FC3, 1.0 / 255.0);
+    photo_vectors.assign(image_color_channels, Matrix(image_y_dim, std::vector<double>(image_x_dim, 0.0)));
     for(int y = 0; y < image_y_dim; y++) {
       for (int x = 0; x < image_x_dim; x++) {
-        cv::Vec3f pixel = decoded.at<cv::Vec3f>(y, x);
-        //0: red, 1: green, 2: blue
-        photo_vectors[0][y][x] = pixel[2];
-        photo_vectors[1][y][x] = pixel[1];
-        photo_vectors[2][y][x] = pixel[0];
+        //0: red, 1: green, 2: blue OR grayscale (that means no color)
+        if (image_color_channels == 1) {
+          float pixel = decoded.at<float>(y, x);
+          photo_vectors[0][y][x] = pixel; //grayscale image, only one channel
+        }
+        
+        else {
+          cv::Vec3f pixel = decoded.at<cv::Vec3f>(y, x);
+          photo_vectors[0][y][x] = pixel[2];
+          photo_vectors[1][y][x] = pixel[1];
+          photo_vectors[2][y][x] = pixel[0];
+        }
       }
     }
     return photo_vectors;
@@ -226,7 +240,7 @@ class CNN {
 
     for (int ft = 0; ft < number_of_kernels_or_whatever_per_layer.size(); ft++) {
        for (int number_of_filters = 0; number_of_filters < number_of_kernels_or_whatever_per_layer[ft]; number_of_filters++) {
-         for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
+         for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
            for (int row = 0; row < kernel_size_x; row++) {
             for (int col = 0; col < kernel_size_y; col++) {
                if (!(file << filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row][col] << "\n")) {
@@ -272,8 +286,8 @@ class CNN {
     for (int ft = 0; ft < number_of_kernels_or_whatever_per_layer.size(); ft++) {
        filters[ft].resize(number_of_kernels_or_whatever_per_layer[ft]);
        for (int number_of_filters = 0; number_of_filters < number_of_kernels_or_whatever_per_layer[ft]; number_of_filters++) {
-         filters[ft][number_of_filters].resize((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]);
-         for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
+         filters[ft][number_of_filters].resize((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]);
+         for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
            filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels].resize(kernel_size_x);
            for (int row = 0; row < kernel_size_x; row++) {
              filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row].resize(kernel_size_y);
@@ -356,7 +370,7 @@ class CNN {
     //input map sizing
     int dimension;
     for (int layer = 0; layer < number_of_kernels_or_whatever_per_layer.size() + 1; layer++) {
-      darn_input_maps[layer].resize((layer == 0) ? 3 : number_of_kernels_or_whatever_per_layer[layer - 1]);
+      darn_input_maps[layer].resize((layer == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[layer - 1]);
       switch (layer) {
         case 0:
           dimension = image_x_dim;
@@ -371,7 +385,7 @@ class CNN {
           dimension = darn_input_maps[layer - 1][0].size() - kernel_size_x + 1;
           break;
       }
-      for (int filter = 0; filter < (layer == 0 ? 3 : number_of_kernels_or_whatever_per_layer[layer - 1]); filter++) {
+      for (int filter = 0; filter < (layer == 0 ? image_color_channels : number_of_kernels_or_whatever_per_layer[layer - 1]); filter++) {
         darn_input_maps[layer][filter].resize(dimension);
         for (int row = 0; row < dimension; row++) {
           darn_input_maps[layer][filter][row].resize(dimension);
@@ -393,10 +407,10 @@ class CNN {
     //random initialization of weights
     for (int ft = 0; ft <  number_of_kernels_or_whatever_per_layer.size(); ft++) {
       filters[ft].resize(number_of_kernels_or_whatever_per_layer[ft]);
-      int fan_in = (ft == 0) ? 3 * kernel_size_x * kernel_size_y : number_of_kernels_or_whatever_per_layer[ft - 1] * kernel_size_x * kernel_size_y;
+      int fan_in = (ft == 0) ? image_color_channels * kernel_size_x * kernel_size_y : number_of_kernels_or_whatever_per_layer[ft - 1] * kernel_size_x * kernel_size_y;
       for (int number_of_filters = 0; number_of_filters < number_of_kernels_or_whatever_per_layer[ft]; number_of_filters++) {
-        filters[ft][number_of_filters].resize((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]);
-        for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? 3 : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
+        filters[ft][number_of_filters].resize((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]);
+        for (int num_of_input_maps_per_filter_aka_channels = 0; num_of_input_maps_per_filter_aka_channels < ((ft == 0) ? image_color_channels : number_of_kernels_or_whatever_per_layer[ft - 1]); num_of_input_maps_per_filter_aka_channels++) {
           filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels].resize(kernel_size_x);
           for (int row = 0; row < kernel_size_x; row++){
             filters[ft][number_of_filters][num_of_input_maps_per_filter_aka_channels][row].resize(kernel_size_y);
@@ -500,6 +514,7 @@ int main() {
 
     std::vector<double> losses;
     for (const auto &entry : std::filesystem::directory_iterator(folder_path)) {
+      cnn.load_weights_and_biases_from_file("weights_and_biases.txt"); // Load weights and biases before processing each image
       if (entry.is_regular_file()) {
         const auto &file_path = entry.path();
         if (file_path.extension() == ".jpg") {
@@ -519,11 +534,11 @@ int main() {
 
           std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
 
-          int correct_class_index = std::stoi(file_name); // Assuming the file name contains the correct class index
+          int correct_class_index = (file_name == class_1) ? 0 : 1; // Assuming class_1 corresponds to index 0 and class_2 corresponds to index 1
           
           double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
           losses.push_back(loss);
-          cnn.load_weights_and_biases_from_file("weights_and_biases.txt"); // Load weights and biases after each training step
+          cnn.save_weights_and_biases_to_file("weights_and_biases.txt"); // Save weights and biases after each training step
         }
       }
     }
