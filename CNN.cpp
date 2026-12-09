@@ -51,8 +51,8 @@ int kernel_size_y = 3;
 int kernel_size_x = 3;
 
 //names of classes for classification (e.g., pneumonia vs. normal)
-std::string class_1 = "pneumonia";
-std::string class_2 = "normal";
+std::string class_1 = "PNEUMONIA";
+std::string class_2 = "NORMAL";
 
 //input image dimensions (height and width)
 int image_y_dim = 128;
@@ -477,6 +477,13 @@ int main() {
     }
   
     std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
+
+
+    double probability_best = *max_element(predictions.begin(), predictions.end());;
+    if (probability_best < 0.6) {
+      std::cout << "The CNN is not confident in its prediction." << std::endl;
+    }
+
     std::cout << "Predictions: ";
     for (const auto &probability : predictions) {
       std::cout << probability << " ";
@@ -510,14 +517,47 @@ int main() {
     std::getline(std::cin, folder_path);
     //TODO: Implement folder processing logic here
 
-    std::cout << "The number of final classes is: " << final_class_number << ". Please make sure the data matches this number, and is only JPG." << std::endl;
+    std::string use_or_generate;
+    std::cout << "Do you want to use existing weights and biases or generate new ones? (use/generate): ";
+    std::getline(std::cin, use_or_generate);
+    std::string weights_file;
+    
+    // Load weights and biases before processing each image
+    if (use_or_generate == "use") {
+
+      std::cout << "The number of final classes is: " << final_class_number << ". Please make sure the data matches this number, and is only JPG." << std::endl;
+
+      std::cout << "Enter the path to the weights and biases file; make sure it's txt: ";
+      std::getline(std::cin, weights_file);
+
+      if (!cnn.load_weights_and_biases_from_file(weights_file)) {
+        std::cerr << "Error: Could not load weights and biases from the file." << std::endl;
+        return 1;
+      }
+    }
+  
+    if (use_or_generate == "generate") {
+      std::cout << "Generating new weights and biases." << std::endl;
+    }
+
+    std::string mode;
+    std::cout << "Train, test, or evaluate? (train/test/val): ";
+    std::getline(std::cin, mode);
+
+    std::cout << "Okay." << std::endl;
 
     std::vector<double> losses;
-    for (const auto &entry : std::filesystem::directory_iterator(folder_path)) {
-      cnn.load_weights_and_biases_from_file("weights_and_biases.txt"); // Load weights and biases before processing each image
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(folder_path)) {
+      if (!entry.is_regular_file()) {
+        continue; // Skip non-regular files
+      }
       if (entry.is_regular_file()) {
         const auto &file_path = entry.path();
-        if (file_path.extension() == ".jpg") {
+        if (file_path.extension() == ".jpg" || file_path.extension() == ".jpeg" || file_path.extension() == ".png") {         
+          if (mode != file_path.parent_path().parent_path().filename().string()) {
+            continue; // Skip files not in the specified mode folder
+          }
+          
           std::vector<double> features;
           std::string file_name = file_path.string();
           cnn.photo_vectors = cnn.create_vector_to_input_from_this_darn_picturey_thing(file_name);
@@ -533,15 +573,43 @@ int main() {
           }
 
           std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
+          int correct_class_index = -1; // Initialize with an invalid index
+          if (entry.path().parent_path().filename().string() == class_1) {
+            correct_class_index = 0;
+          } // Assuming class_1 corresponds to index 0 and class_2 corresponds to index 1
+          else if (entry.path().parent_path().filename().string() == class_2) {
+            correct_class_index = 1;
+          }
+          else {
+            std::cerr << "Error: Unknown class for image: " << file_name << std::endl;
+            continue; // Skip this image if the class is unknown
+          }
 
-          int correct_class_index = (file_name == class_1) ? 0 : 1; // Assuming class_1 corresponds to index 0 and class_2 corresponds to index 1
-          
           double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
           losses.push_back(loss);
-          cnn.save_weights_and_biases_to_file("weights_and_biases.txt"); // Save weights and biases after each training step
         }
       }
     }
+    
+    if (use_or_generate == "generate") {
+      std::string save_weights_file;
+      std::cout << "Enter the path to save the generated weights and biases. Or type 'no save' to not save." << std::endl;
+      std::getline(std::cin, save_weights_file);
+
+      if (save_weights_file != "no save") {
+        if (!cnn.save_weights_and_biases_to_file(save_weights_file)) {
+          std::cerr << "Error: Could not save weights and biases to the file." << std::endl;
+        }
+      }
+    }
+
+    // Save weights and biases after each training step
+    if (use_or_generate == "use") {
+      if (!cnn.save_weights_and_biases_to_file(weights_file)) {
+        std::cerr << "Error: Could not save weights and biases to the file." << std::endl;
+      }
+    }
+    
     std::cout << "Loss: ";
     for (int i = 0; i < losses.size(); ++i) {
       std::cout << losses[i] << " ";
