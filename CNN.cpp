@@ -51,8 +51,7 @@ int kernel_size_y = 3;
 int kernel_size_x = 3;
 
 //names of classes for classification (e.g., pneumonia vs. normal)
-std::string class_1 = "PNEUMONIA";
-std::string class_2 = "NORMAL";
+std::vector<std::string> class_names;
 
 //input image dimensions (height and width)
 int image_y_dim = 128;
@@ -79,6 +78,36 @@ class CNN {
   //inline function for the Rectified Linear Unit (ReLU) activation function for nonlinear transformation
   inline double ReLU (double multipliedValue) {
     return (multipliedValue > 0) ? multipliedValue : 0.0;
+  }
+
+  //function to determine which class the input images belong to based on name in training data folder
+  void determine_number_of_classes () {
+    uint class_number;
+    std::cout << "Maximum of twenty classes. Enter the number of classes you wish to use." << std::endl;
+    std::cin >> class_number;
+    if (class_number > 20) {
+      std::cerr << "Error: Maximum of twenty classes allowed." << std::endl;
+      return;
+    }
+
+    final_class_number = class_number;
+    class_names.resize(class_number);
+
+    std::cout << "enter the names of classes, one at a time." << std::endl;
+    for (int i = 0; i < class_number; i++) {
+      std::cout << "Class " << (i + 1) << ": ";
+      std::cin >> class_names[i];
+    }
+    return;
+  }
+
+  int determine_correct_class_index (std::string folder_name) {
+    for (int i = 0; i < class_names.size(); i++) {
+      if (folder_name == class_names[i]) {
+        return i;
+      }
+    }
+    return -1; // Return -1 if the folder name does not match any class
   }
 
   std::vector<double> softmax (const std::vector<double> &input_vector) {
@@ -197,7 +226,7 @@ class CNN {
   }
 
   //please excuse the name of this function, I was frustrated when I wrote it and wanted to express my feelings about the pooling operation.
-  /**std::vector<**/std::vector<Matrix>/**>*/ max_pool_this_darn_thing (int layer_number, const std::vector<std::vector<Matrix>> &input_maps) {
+  std::vector<Matrix> max_pool_this_darn_thing (int layer_number, const std::vector<std::vector<Matrix>> &input_maps) {
     if (input_maps.empty()) {
       return {};
     }
@@ -443,8 +472,10 @@ int main() {
   CNN cnn;
   std::vector<double> features;
 
+  cnn.determine_number_of_classes();
+
   std::string train;
-  std::cout << "Do you want to train the CNN or use pre-trained weights and biases? (Enter 'train' or 'use'): ";
+  std::cout << "Do you want to train SlothNet-V1.0 on generated weights or use pre-generated weights? (Enter 'train' or 'use'): ";
   std::getline(std::cin, train);
 
   if (train == "use") {
@@ -464,7 +495,7 @@ int main() {
   if (filename != "folder") {
     cnn.photo_vectors = cnn.create_vector_to_input_from_this_darn_picturey_thing(filename);
     if (cnn.photo_vectors.empty()) {
-      std::cerr << "Error: Could not process the image." << std::endl;
+      std::cerr << "Error: Could not process the image. It may be empty." << std::endl;
       return 1;
     }
   
@@ -477,18 +508,14 @@ int main() {
     }
   
     std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
-
-
     double probability_best = *max_element(predictions.begin(), predictions.end());;
+    
     if (probability_best < 0.6) {
       std::cout << "The CNN is not confident in its prediction." << std::endl;
     }
 
-    std::cout << "Predictions: ";
-    for (const auto &probability : predictions) {
-      std::cout << probability << " ";
-    }
-    std::cout << std::endl;
+    std::string predicted = *max_element(class_names.begin(), class_names.end());
+    std::cout << "Predicted class: " << predicted << std::endl;
     
 
     if (train == "train") {
@@ -504,7 +531,7 @@ int main() {
       std::cout << "Enter the path to save the weights and biases file: ";
       std::getline(std::cin, weights_file);
       if (!cnn.save_weights_and_biases_to_file(weights_file)) {
-        std::cerr << "Error: Could not save weights and biases to the file; check file path and format etc." << std::endl;
+        std::cerr << "Error: Could not save weights and biases to the file; check file path and format, etc." << std::endl;
         return 1;
       }
     }
@@ -544,9 +571,14 @@ int main() {
     std::cout << "Train, test, or evaluate? (train/test/val): ";
     std::getline(std::cin, mode);
 
-    std::cout << "Okay." << std::endl;
+    std::string image_number;
+    std::cout << "Enter the number of images to process (or type 'all' to process all images): ";
+    std::getline(std::cin, image_number);
+
+    std::cout << "Okay. I'll go work now." << std::endl;
 
     std::vector<double> losses;
+    int counter = 0; // Counter for the number of files processed
     for (const auto &entry : std::filesystem::recursive_directory_iterator(folder_path)) {
       if (!entry.is_regular_file()) {
         continue; // Skip non-regular files
@@ -574,19 +606,25 @@ int main() {
 
           std::vector<double> predictions = cnn.classify(cnn.darn_input_maps.back(), cnn.class_weighty_things, cnn.class_biasy_things, features);
           int correct_class_index = -1; // Initialize with an invalid index
-          if (entry.path().parent_path().filename().string() == class_1) {
-            correct_class_index = 0;
-          } // Assuming class_1 corresponds to index 0 and class_2 corresponds to index 1
-          else if (entry.path().parent_path().filename().string() == class_2) {
-            correct_class_index = 1;
-          }
-          else {
+          correct_class_index = cnn.determine_correct_class_index(file_path.parent_path().filename().string());
+          
+          if (correct_class_index == -1) {
             std::cerr << "Error: Unknown class for image: " << file_name << std::endl;
             continue; // Skip this image if the class is unknown
           }
 
-          double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
-          losses.push_back(loss);
+          if (mode == "train") {
+            double loss = cnn.classifier_train_one_thingamabob(features, cnn, correct_class_index);
+            losses.push_back(loss);
+          }
+
+          counter++;
+          std::cout << "\r\033[2K" << "Processed image " << counter << std::flush;
+          if (image_number != "all" && counter >= std::stoi(image_number)) {
+            std::cout << std::endl; // Move to the next line after processing the specified number of images
+            std::cout << "Processed " << counter << "files. No apparent errors." <<std::endl;
+            break; // Stop processing if the specified number of images has been reached
+          }
         }
       }
     }
